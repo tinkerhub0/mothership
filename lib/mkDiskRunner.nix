@@ -63,15 +63,26 @@ let
     #!${pkgs.python3}/bin/python3
     import json
     import socket
+    import sys
     with socket.socket(socket.AF_UNIX) as sock:
         sock.settimeout(10)
-        sock.connect("${memberName}.qmp")
+        try:
+            sock.connect("${memberName}.qmp")
+        except (FileNotFoundError, ConnectionRefusedError):
+            # A guest-initiated shutdown has already closed its monitor.
+            sys.exit(0)
         with sock.makefile("rwb", buffering=0) as stream:
-            json.loads(stream.readline())
+            greeting = stream.readline()
+            if not greeting:
+                sys.exit(0)
+            json.loads(greeting)
             for command in ("qmp_capabilities", "system_powerdown"):
                 stream.write((json.dumps({"execute": command}) + "\n").encode())
                 while True:
-                    response = json.loads(stream.readline())
+                    line = stream.readline()
+                    if not line:
+                        sys.exit(0)
+                    response = json.loads(line)
                     if "error" in response:
                         raise RuntimeError(response["error"])
                     if "return" in response:

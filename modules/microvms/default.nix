@@ -250,6 +250,14 @@ in
     // lib.mapAttrs' (name: _: {
       name = "microvm@${name}";
       value.serviceConfig.Restart = "on-failure";
+    }) (lib.filterAttrs (_: m: m.storage == "persistent") enabledMembers)
+    // lib.mapAttrs' (name: _: {
+      name = "microvm-virtiofsd@${name}";
+      value.unitConfig.StopWhenUnneeded = true;
+    }) (lib.filterAttrs (_: m: m.storage == "persistent") enabledMembers)
+    // lib.mapAttrs' (name: _: {
+      name = "microvm-set-booted@${name}";
+      value.unitConfig.StopWhenUnneeded = true;
     }) (lib.filterAttrs (_: m: m.storage == "persistent") enabledMembers);
 
     microvm.vms = lib.mapAttrs (_name: m: {

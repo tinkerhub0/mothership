@@ -165,6 +165,7 @@ pkgs.writeShellApplication {
     cd ${state}
     timeout 240 ${initialRunner}/bin/microvm-run > boot-1.log 2>&1
     grep -qx guest-reboot-passed ${share}/check/first-result
+    systemctl restart mothership-persistence-test-virtiofs.service
     timeout 180 ${changedRunner}/bin/microvm-run > boot-2.log 2>&1
     grep -qx host-update-passed ${share}/check/result
     echo 'PASS: files, package registrations, enabled services and the selected OS generation survived guest reboot and host bootstrap replacement'

@@ -204,6 +204,7 @@ pkgs.writeShellApplication {
     done
     grep -qx resumed ${share}/resumed
     test ! -f ${share}/.disk-migration/ready
+    systemctl restart mothership-migration-test-new.service
     timeout 180 ${runner}/bin/microvm-run > boot.log 2>&1
     grep -qx imported ${share}/result
     echo 'PASS: quiesced export, recovery, isolated import, user configuration, home, root, app data and package registrations'
