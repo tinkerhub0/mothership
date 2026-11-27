@@ -7,6 +7,8 @@ name="${1:?member name required}"
 stage=/persist/.disk-migration
 state=/var/lib/mothership-disk
 [[ ! -e "$state/imported" && -f "$stage/ready" ]] || exit 0
+umask 077
+exec >> "$stage/import.log" 2>&1
 
 fail() {
   trap - ERR
@@ -22,6 +24,12 @@ trap fail ERR
 (cd "$stage" && sha256sum --check --status SHA256SUMS)
 install -d -m 0700 "$state"
 cp -a /etc/nixos "$state/bootstrap-nixos"
+
+# The wrapper gives this process a private mount namespace. Ordinary NixOS
+# protects the store with a read-only bind mount before activation; make only
+# this importer's view writable, leaving the guest's normal view protected.
+mount --bind /nix/store /nix/store
+mount -o remount,bind,rw,nosuid,nodev /nix/store
 
 # The root archive excludes mounted filesystems and all of /nix.
 # The new image's bootloader and system profile must stay bootable; user

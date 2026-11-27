@@ -156,7 +156,7 @@ let
         ]
       )
     }
-    exec ${pkgs.bash}/bin/bash ${../scripts/member-disk-import} ${lib.escapeShellArg memberName}
+    exec unshare --mount --propagation private ${pkgs.bash}/bin/bash ${../scripts/member-disk-import} ${lib.escapeShellArg memberName}
   '';
   image = import "${pkgs.path}/nixos/lib/make-disk-image.nix" {
     inherit pkgs lib config;
