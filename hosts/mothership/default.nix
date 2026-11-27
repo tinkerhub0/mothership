@@ -34,12 +34,7 @@ in
     ../../modules/member-publish.nix
     ../../modules/git-sync.nix
   ]
-  ++ (
-    if useDisko then
-      [ ./disko.nix ]
-    else
-      [ ./hardware-configuration.nix ]
-  );
+  ++ (if useDisko then [ ./disko.nix ] else [ ./hardware-configuration.nix ]);
 
   # frozen at first ZFS pool create (only matters when useDisko = true).
   networking.hostId = "a7c3e91b";
@@ -78,9 +73,15 @@ in
   mothership.microvms.enable = true;
   environment.systemPackages = [ pkgs.microvmctl ];
 
-  microvm.vms = lib.mkIf (config.mothership.microvms.enabledMembers ? omnibox) {
-    omnibox.extraModules = [ ../../modules/guests/omnibox-nix-state.nix ];
-  };
+  microvm.vms =
+    lib.mkIf
+      (
+        config.mothership.microvms.enabledMembers ? omnibox
+        && config.mothership.microvms.enabledMembers.omnibox.storage == "legacy"
+      )
+      {
+        omnibox.extraModules = [ ../../modules/guests/omnibox-nix-state.nix ];
+      };
   # rollout: count spoof hits only until every guest renewed onto its static
   # lease (leases ≤1h), then delete this line. smtp block + conn cap are live.
   mothership.microvms.isolation.enforce = false;

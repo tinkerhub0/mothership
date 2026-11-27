@@ -58,6 +58,13 @@ host-to-guest connection). For normal SSH, see [Getting a machine](join.md).
 
 ## Undoing a bad change
 
+Disk-backed member VMs boot their own GRUB entries and OS generations.
+Host deployments update their resources and routes without reinstalling
+their operating system or restarting them. Use `systemctl start microvm@VM`
+to start a member who powered their VM off. Cloud-hypervisor-specific
+controls do not apply to these QEMU guests. Disk locations, migration and
+guest recovery information are in [Your VM's disk](persistence.md).
+
 ```bash
 sudo nixos-rebuild switch --rollback        # back to the previous version, right now
 ```

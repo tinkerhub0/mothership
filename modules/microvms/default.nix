@@ -1,4 +1,4 @@
-# microvms — user-vms/<name>.nix → isolated guests (microvm.nix + cloud-hypervisor).
+# microvms — user-vms/<name>.nix → isolated guests managed by microvm.nix.
 # scripts/signup only writes the file. git merge + rebuild provisions.
 {
   config,
@@ -246,18 +246,25 @@ in
           ExecStart = "${pkgs.iproute2}/bin/ip link set dev ${m.tapId} master br-members";
         };
       }
-    ) enabledMembers;
+    ) enabledMembers
+    // lib.mapAttrs' (name: _: {
+      name = "microvm@${name}";
+      value.serviceConfig.Restart = "on-failure";
+    }) (lib.filterAttrs (_: m: m.storage == "persistent") enabledMembers);
 
     microvm.vms = lib.mapAttrs (_name: m: {
       config = m.guest;
       autostart = true;
+      # A member owns the OS on their disk. Host deploys update resources and
+      # access routes, not the guest's system generation or running processes.
+      restartIfChanged = m.storage == "legacy";
     }) enabledMembers;
 
     environment.etc."mothership/members.txt".text =
       lib.concatStringsSep "\n" (
         lib.mapAttrsToList (
           name: m:
-          "${name}\ttier=${m.tierName}\tmem=${toString m.tier.mem}M\tvcpu=${toString m.tier.vcpu}\tquota=${m.tier.refquota}\ttap=${m.tapId}\tmac=${m.mac}\tip=${m.ip}\tenabled=${
+          "${name}\ttier=${m.tierName}\tmem=${toString m.tier.mem}M\tvcpu=${toString m.tier.vcpu}\tstorage=${m.storage}\tdiskMiB=${toString m.tier.diskMiB}\ttap=${m.tapId}\tmac=${m.mac}\tip=${m.ip}\tenabled=${
             if m.enabled then "yes" else "no"
           }${lib.optionalString (m.github != null) "\tgithub=${m.github}"}"
         ) members
