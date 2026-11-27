@@ -1,4 +1,4 @@
-# mattermost — deck stub. off by default. local accounts until Dex.
+# Shared chat, reached from the edge over WireGuard.
 {
   config,
   lib,
@@ -6,6 +6,7 @@
 }:
 let
   cfg = config.mothership.deck.mattermost;
+  frontDoor = config.mothership.mesh.frontDoor;
 in
 {
   options.mothership.deck.mattermost = {
@@ -13,13 +14,18 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    # TODO: services.mattermost / oci-container / dedicated microVM.
-    # Auth: local accounts until Dex → GitHub. Do not invent a second IdP here.
-    assertions = [
-      {
-        assertion = false;
-        message = "mothership.deck.mattermost: not implemented yet — leave enable = false";
-      }
-    ];
+    services.mattermost = {
+      enable = true;
+      siteUrl = "https://chat.tharavad.xyz";
+      host = frontDoor.homeTunnelIP;
+      port = 8065;
+    };
+
+    networking.firewall.interfaces.${frontDoor.interface}.allowedTCPPorts = [ config.services.mattermost.port ];
+
+    systemd.services.mattermost = {
+      wants = [ "network-online.target" ];
+      after = [ "network-online.target" ];
+    };
   };
 }
