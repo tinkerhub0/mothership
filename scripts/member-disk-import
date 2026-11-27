@@ -34,7 +34,10 @@ mount -o remount,bind,rw,nosuid,nodev /nix/store
 # The root archive excludes mounted filesystems and all of /nix.
 # The new image's bootloader and system profile must stay bootable; user
 # profiles, their registrations and every exported package are imported below.
-tar --extract --file="$stage/root.tar" --directory=/ --numeric-owner --acls --xattrs
+# NixOS marks its empty system directory immutable; keep the new image's
+# instance rather than trying to replace that directory's metadata.
+tar --extract --file="$stage/root.tar" --directory=/ --numeric-owner --acls --xattrs \
+  --exclude=./var/empty
 tar --extract --file="$stage/store.tar" --directory=/ --numeric-owner
 tar --extract --file="$stage/nix-state.tar" --directory=/nix/var/nix --numeric-owner
 NIX_REMOTE=local nix-store --load-db < "$stage/registration"
