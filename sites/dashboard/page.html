@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="60">
+<title>Mothership · Member dashboard</title>
+<style>
+:root{color-scheme:dark;font:100%/1.5 Inter,system-ui,sans-serif;color:#f1f2fc;background:#0b0d18;--line:#303347;--muted:#a8aec5;--mint:#84e2ca}
+*{box-sizing:border-box}
+body,h1,h2,h3,p{margin:0}
+body{display:grid;grid-template-columns:13.5rem minmax(0,1fr)}
+aside{position:sticky;top:0;height:100vh;background:#10121f;border-right:1px solid var(--line);padding:2rem 1rem}
+.brand{display:flex;align-items:center;gap:.65rem;font-weight:750;letter-spacing:-.04em;font-size:1.3rem}
+.mark{display:grid;place-items:center;width:2.35rem;height:2.35rem;border-radius:.75rem;background:linear-gradient(140deg,#a192ff,#5753b7);color:white}
+.mark:after{content:"";width:1.2rem;height:.5rem;border:2px solid white;border-radius:50%;transform:rotate(-35deg);box-shadow:inset 0 -2px #e2dbff}
+nav{margin-top:3rem;display:grid;gap:.3rem}
+a{color:inherit;text-decoration:none}
+nav a{padding:.55rem .85rem;border-radius:.45rem;color:#c3c7db}
+nav a:first-child{background:#27253c;color:#e1d9ff}
+nav a:hover{background:#30334a}
+nav small{display:block;margin:1.5rem .85rem .25rem;color:var(--muted);font-size:.8rem}
+a:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+main{width:100%;max-width:90rem;padding:clamp(1.3rem,3.7vw,4rem);margin:auto}
+.meta{display:flex;gap:.4rem 1rem;justify-content:space-between;flex-wrap:wrap;padding-bottom:1rem;border-bottom:1px solid var(--line);font-size:.85rem;color:var(--muted)}
+h1{margin:1.45rem 0;font-size:clamp(2rem,4vw,3rem);letter-spacing:-.055em;line-height:1.15}
+h2{font-size:1.25rem;letter-spacing:-.035em}
+.summary,.tiers{display:grid;gap:1rem}
+.summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+.panel,.tier,table{background:#151826;border:1px solid var(--line);border-radius:.85rem}
+.panel{position:relative;overflow:hidden;padding:1.3rem 1.5rem}
+.panel>*{position:relative}
+.members{background:linear-gradient(110deg,#302749,#211f36)}
+.members:before{content:"";position:absolute;width:16rem;height:10rem;right:-6rem;bottom:-4rem;border-radius:50%;border:1px solid #76629a66;box-shadow:0 0 0 1rem #76629a18,0 0 0 2rem #76629a18,0 0 0 3rem #76629a18;transform:rotate(-38deg)}
+.panel h2,.tier h3{font-size:1rem;font-weight:580;color:#d5d8ea}
+.total,.ram{display:block;font-size:clamp(2.25rem,4vw,3.3rem);letter-spacing:-.06em;line-height:1.25}
+.ram{color:var(--mint)}.ram small{font-size:1.1rem;letter-spacing:0}
+.warning{padding:.9rem 1.1rem;margin:0 0 1rem;background:#39271f;color:#ffddae;border:1px solid #956740;border-left:4px solid #ffc47c;border-radius:.65rem}
+.note,.panel p,.tier span{color:var(--muted);font-size:.9rem}
+progress{width:100%;height:.4rem;accent-color:var(--mint)}
+section[id],table[id]{scroll-margin-top:1rem}
+.capacity,.roster{margin-top:2rem}
+.tiers{grid-template-columns:repeat(4,minmax(0,1fr));margin-top:.9rem}
+.tier{padding:1rem 1.2rem;border-top:3px solid var(--accent);--accent:#86dacc}
+.tier:nth-child(2){--accent:#8cbbfc}.tier:nth-child(3){--accent:#b09cf4}.tier:nth-child(4){--accent:#f0bd85}
+.tier strong{display:block;font-size:2.25rem;color:var(--accent);line-height:1.25;font-variant-numeric:tabular-nums}
+table{border-spacing:0;width:100%;text-align:left;table-layout:fixed;border-top:0;border-radius:0 0 .8rem .8rem;margin:1rem 0}
+caption{text-align:left;padding:.8rem 1.2rem;border:1px solid var(--line);border-radius:.8rem .8rem 0 0;background:#202335;font-weight:650}
+caption span{color:#bbb0f5;font-size:.9rem}
+th,td{padding:.6rem 1.2rem;overflow-wrap:anywhere}
+thead{font-size:.85rem;color:var(--muted)}
+tbody td,tbody th{border-top:1px solid #292c3e}
+tbody th{font:500 .95rem/1.5 ui-monospace,monospace}
+tbody tr:hover{background:#202434}
+.state{display:inline-block;border-radius:2rem;padding:.1rem .6rem;font-size:.875rem}
+.enabled{background:#1a3734;color:#92e2c7}.parked{background:#393021;color:#eec585}
+@media(max-width:62rem){body{display:block}aside{position:static;height:auto;padding:.8rem 1.3rem;border:0;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}nav{margin:0;display:flex;flex-wrap:wrap}nav small,nav a[href^="#tier-"]{display:none}}
+@media(max-width:42rem){.tiers{grid-template-columns:1fr 1fr}.summary{grid-template-columns:1fr}.summary,.tiers{gap:.65rem}.panel{padding:1rem 1.2rem}nav a{padding:.3rem .5rem}}
+</style>
+</head>
+<body>
+<aside><div class="brand"><span class="mark" aria-hidden="true"></span>Mothership</div>
+<nav aria-label="Dashboard navigation"><a href="#overview">Overview</a><a href="#capacity">VM capacity</a><a href="#roster">Member roster</a>
+<small>Jump to tier</small><a href="#tier-small">Small</a><a href="#tier-medium">Medium</a><a href="#tier-large">Large</a><a href="#tier-god">God</a></nav></aside>
+<main id="overview">
+<div class="meta"><span>Tharavad / Mothership</span><span>$source · Last checked $checked</span></div>
+<h1>Member dashboard</h1>
+$warning
+<div class="summary">
+<section class="panel members"><h2>Registered members</h2><strong class="total">$count</strong><p>$enabled enabled &nbsp;·&nbsp; $parked parked</p></section>
+<section class="panel"><h2>Remaining RAM for allocation</h2><strong class="ram">$available <small>GiB</small></strong>
+<p>$used GiB assigned to $enabled enabled VMs · $limit GiB physical RAM</p><progress value="$bar_used" max="$limit" aria-label="Assigned share of RAM budget"></progress></section>
+</div>
+<section class="capacity" id="capacity"><h2>Room for more VMs</h2><p class="note">$capacity_note</p><div class="tiers">$cards</div></section>
+<section class="roster" id="roster"><h2>Member roster</h2>$roster</section>
+</main></body></html>
