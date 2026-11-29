@@ -7,5 +7,10 @@
   ];
 
   # optional:
-  publish = [ { port = 3000; } ];
+  publish = [ 
+    { port = 3000; }
+    { subdomain = "sabeel-panel"; port = 9090; }
+  ];
+
+  linger = true;
 }
