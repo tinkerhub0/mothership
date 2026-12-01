@@ -15,7 +15,7 @@ host enables them with `mothership.monitoring.enable = true`; one option
 disables the whole stack without deleting stored data.
 
 - **Prometheus** (port `9090`) asks the other services for numbers and keeps
-  them. Configured on 2026-12-01: scrape every `30s`, keep `15d` of history.
+  them. Configured on 2026-12-01: scrape every `5s`, keep `30d` of history.
   That is a time limit, not a disk quota — watch free space in the host
   dashboard before increasing it.
 - **node_exporter** (port `9100`) reports machine-wide CPU, memory, disks,
@@ -51,9 +51,11 @@ ssh -N -J root@178.105.120.5 -L 3000:127.0.0.1:3000 root@10.99.0.2
 
 Then open <http://localhost:3000> and pick a dashboard:
 
-- **Mothership — host**: CPU idle, memory available against total, and load
-  average. Load counts running and waiting processes; compare it with the
-  thread count in [metal.md](metal.md), not with 100%.
+- **Mothership — host**: CPU idle, memory available against total, load
+  average and memory-pressure stalls. A stall value above zero means the
+  kernel saw work waiting for memory. Load counts running and waiting
+  processes; compare it with the thread count in [metal.md](metal.md), not
+  with 100%.
 - **Mothership — microVMs**: CPU cores, working-set memory and disk I/O per
   `microvm@…` and `microvm-virtiofsd@…` cgroup. A big virtiofsd number is
   still caused by the VM it serves. Disk charts depend on kernel I/O

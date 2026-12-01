@@ -2,7 +2,12 @@
 # reach Grafana over SSH, never through a public or mesh port.
 # cAdvisor uses --docker_only=false so raw systemd cgroups are collected;
 # each microVM and its virtiofsd helper has its own cgroup and shows up here.
-{ config, lib, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   # Kept in /var/lib, generated at first boot, never in git or the Nix store.
   secretKeyFile = "/var/lib/mothership/grafana/secret_key";
@@ -15,8 +20,8 @@ in
       enable = true;
       listenAddress = "127.0.0.1";
       port = 9090;
-      retentionTime = "15d";
-      globalConfig.scrape_interval = "30s";
+      retentionTime = "30d";
+      globalConfig.scrape_interval = "5s";
       exporters.node = {
         enable = true;
         listenAddress = "127.0.0.1";
