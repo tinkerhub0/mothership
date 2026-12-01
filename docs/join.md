@@ -1,6 +1,6 @@
 # Getting a machine
 
-> **Source of truth:** `user-vms/template.nix` · `lib/tiers.nix` · `lib/memberPolicy.nix` · `lib/mkMemberVM.nix` · `scripts/signup`
+> **Source of truth:** `user-vms/template.nix` · `lib/tiers.nix` · `lib/memberPolicy.nix` · `lib/mkMemberVM.nix` · `modules/member-publish.nix` · `scripts/signup`
 
 ## 1. Have an SSH key on GitHub
 
@@ -82,6 +82,10 @@ publish = [
   { subdomain = "blog"; port = 8080; }   # → https://blog.tharavad.xyz
 ];
 ```
+
+Each public hostname routes to one port. An entry with just `port` uses your
+VM name as the subdomain. For each extra port, set a `subdomain` that no
+other publish entry uses.
 
 The HTTPS certificate is handled for you. Your app just serves plain HTTP.
 How the request travels: [network.md](network.md#public-https).

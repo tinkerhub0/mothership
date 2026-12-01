@@ -8,6 +8,6 @@
 
   publish = [
     { port = 3000; }
-    { port = 3002; }
+    { subdomain = "adel-api"; port = 3002; }
   ];
 }

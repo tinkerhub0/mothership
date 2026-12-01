@@ -38,6 +38,8 @@ let
     ) enabledMembers
   );
 
+  subdomains = map (r: r.subdomain) routes;
+
   reservedSubs = [
     "www"
     "mail"
@@ -96,6 +98,10 @@ in
           {
             assertion = lib.all (r: !(lib.elem r.subdomain reservedSubs)) routes;
             message = "memberPublish: subdomain collides with reserved name (${lib.concatStringsSep ", " reservedSubs})";
+          }
+          {
+            assertion = lib.length subdomains == lib.length (lib.unique subdomains);
+            message = "memberPublish: duplicate subdomain in user-vms/*.nix. Each published port needs a distinct subdomain.";
           }
           {
             assertion = lib.all (r: r.port >= 1 && r.port <= 65535) routes;

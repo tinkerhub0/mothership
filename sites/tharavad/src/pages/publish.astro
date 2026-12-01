@@ -16,6 +16,11 @@ publish = [
 ];`}</pre>
 
   <p>
+    Each public hostname routes to one port. For each extra port, set a
+    <code>subdomain</code> that no other publish entry uses.
+  </p>
+
+  <p>
     After rebuild, the front door routes that hostname to your guest port over
     HTTPS (Let's Encrypt on edge). You still have to run something that
     listens plain HTTP inside the guest — TLS terminates at the door:
