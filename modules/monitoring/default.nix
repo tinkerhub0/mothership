@@ -13,6 +13,8 @@ let
   secretKeyFile = "/var/lib/mothership/grafana/secret_key";
 in
 {
+  imports = [ ./host-logs.nix ];
+
   options.mothership.monitoring.enable = lib.mkEnableOption "private host and microVM monitoring";
 
   config = lib.mkIf config.mothership.monitoring.enable {

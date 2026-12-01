@@ -1,0 +1,39 @@
+{
+  "uid": "mothership-host-logs",
+  "title": "Mothership — host service events",
+  "tags": ["mothership", "host"],
+  "schemaVersion": 39,
+  "editable": false,
+  "time": { "from": "now-6h", "to": "now" },
+  "links": [
+    {
+      "title": "Host metrics",
+      "type": "link",
+      "url": "/d/mothership-host",
+      "includeVars": false,
+      "keepTime": true
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "logs",
+      "title": "Service starts, stops and failures",
+      "description": "Expand an entry to see its unit and event labels.",
+      "gridPos": { "h": 18, "w": 24, "x": 0, "y": 0 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{job=\"mothership-host\"}",
+          "queryType": "range"
+        }
+      ],
+      "options": {
+        "showLabels": true,
+        "showTime": true,
+        "sortOrder": "Descending"
+      }
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+loki.source.journal "host_operations" {
+  matches = "_PID=1 _UID=0 _TRANSPORT=journal"
+  max_age = "1h"
+  labels = { job = "mothership-host" }
+  relabel_rules = loki.relabel.host_operations.rules
+  forward_to = [loki.process.host_operations.receiver]
+}
+
+loki.relabel "host_operations" {
+  forward_to = []
+
+  rule {
+    source_labels = ["__journal_unit"]
+    regex = "(mothership-git-sync|prometheus|prometheus-node-exporter|cadvisor|grafana)\\.service"
+    action = "keep"
+  }
+  // systemd MESSAGE_ID values for start, stop, start-job failure and unit failure.
+  rule {
+    source_labels = ["__journal_message_id"]
+    regex = "(39f53479d3a045ac8e11786248231fbf|9d1aaa27d60140bd96365438aad20286|be02cf6855d2428ba40df7e9d022f03d|d9b373ed55a64feb8242e02dbe79a49c)"
+    action = "keep"
+  }
+  rule {
+    source_labels = ["__journal_unit"]
+    target_label = "unit"
+  }
+
+  rule {
+    source_labels = ["__journal_message_id"]
+    regex = "39f53479d3a045ac8e11786248231fbf"
+    target_label = "event"
+    replacement = "started"
+  }
+
+  rule {
+    source_labels = ["__journal_message_id"]
+    regex = "9d1aaa27d60140bd96365438aad20286"
+    target_label = "event"
+    replacement = "stopped"
+  }
+
+  rule {
+    source_labels = ["__journal_message_id"]
+    regex = "be02cf6855d2428ba40df7e9d022f03d"
+    target_label = "event"
+    replacement = "start-failed"
+  }
+
+  rule {
+    source_labels = ["__journal_message_id"]
+    regex = "d9b373ed55a64feb8242e02dbe79a49c"
+    target_label = "event"
+    replacement = "unit-failed"
+  }
+}
+
+loki.process "host_operations" {
+  stage.template {
+    source = "message"
+    template = "Host service lifecycle event"
+  }
+  stage.output {
+    source = "message"
+  }
+  stage.label_keep {
+    values = ["job", "unit", "event"]
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://127.0.0.1:3100/loki/api/v1/push"
+  }
+}
