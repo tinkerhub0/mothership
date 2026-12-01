@@ -46,5 +46,9 @@ sudo cat /var/lib/mothership/activity/activity.json      # first_seen / last_ssh
 
 `mothership.microvms.activity.prune.enable = false` runs it in **dry-run**:
 it decides and logs, but posts nothing. Seats in `prune.exempt` (house and
-service seats) are never touched. The GitHub token is the deploy bot's,
-and it needs **Contents: write** to open park/delete PRs.
+service seats) are never touched. The GitHub token needs **Contents: write**
+to open park/delete PRs.
+
+On mothership the policy is enabled (2026-12-01). The daily run at 05:30 UTC
+posts warnings and opens park/delete PRs. Its token lives root-only at
+`/var/lib/mothership/git-sync/github-token`, outside git.
