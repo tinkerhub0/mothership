@@ -1,6 +1,6 @@
 # Operating it
 
-> **Source of truth:** `lib/adminKeys.nix` · `modules/admins.nix` · `modules/base.nix` · `hosts/mothership/default.nix` · `flake.lock`
+> **Source of truth:** `lib/adminKeys.nix` · `modules/admins.nix` · `modules/base.nix` · `modules/deck/prometheus.nix` · `hosts/mothership/default.nix` · `flake.lock`
 
 For admins. Members don't need any of this.
 
@@ -32,6 +32,35 @@ journalctl -fu mothership-git-sync          # deploys, live
 ip -br a                                    # network interfaces
 sudo nix shell nixpkgs#ipmitool -c ipmitool dcmi power reading   # watts
 ```
+
+## Host memory history
+
+Prometheus samples the host every 5 seconds and keeps 30 days of history
+(configuration checked 2026-12-01). Its node exporter records RAM, swap, CPU,
+disk, network and Linux memory-pressure counters. Both services listen only on
+the server's loopback address, so there is no public monitoring login to
+protect.
+
+Forward the query page over your existing SSH access:
+
+```bash
+ssh -L 9090:127.0.0.1:9090 mothership@tharavad.xyz
+```
+
+Open `http://127.0.0.1:9090/graph`, choose **Graph**, and try:
+
+```promql
+# RAM used, percent
+100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)
+
+# seconds per second that some work was stalled waiting for memory
+rate(node_pressure_memory_waiting_seconds_total[1m])
+```
+
+The first graph shows whether RAM filled before a hang. The second uses Linux
+pressure-stall information: a value above zero means at least some work could
+not run because memory was under pressure. Prometheus stores its data under
+`/var/lib/prometheus2/data`, so the history remains across a reboot.
 
 ## Inspecting VMs
 

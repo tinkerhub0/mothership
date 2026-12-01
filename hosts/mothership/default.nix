@@ -74,6 +74,10 @@ in
   # public: https://status.tharavad.xyz via edge status-proxy
   mothership.deck.uptimeKuma.enable = true;
 
+  # local time-series history for memory-pressure and other host incidents.
+  # access with the SSH tunnel in docs/ops.md; never exposed publicly.
+  mothership.deck.prometheus.enable = true;
+
   # member VMs: user-vms/*.nix
   # public: ssh you@you.<domain> via edge bastion; mesh is internal only
   mothership.microvms.enable = true;
