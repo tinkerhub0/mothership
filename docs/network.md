@@ -48,6 +48,10 @@ browser → edge :443 (HTTPS certificate here)
 
 The certificate lives on the edge, so your app only has to speak HTTP.
 
+Each public hostname routes to one port on a VM. To publish extra ports,
+give each one its own `subdomain` in the member file. Subdomains must be
+unique across all published ports.
+
 A VM's name only serves a website after its member file adds a `publish`
 entry (see [Put a website online](join.md#put-a-website-online)). For a name
 without a web route, the edge returns "No website configured for this
