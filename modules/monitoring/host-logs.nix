@@ -1,12 +1,10 @@
 {
   config,
   lib,
-  pkgs,
   ...
 }:
 let
   dataDir = config.services.loki.dataDir;
-  dataset = "tank/monitoring-loki";
 in
 {
   config = lib.mkIf config.mothership.monitoring.enable {
@@ -62,37 +60,11 @@ in
       };
     };
 
-    # Keep Loki on its own quota even if compaction falls behind.
-    systemd.services.mothership-loki-storage = {
-      description = "Prepare quota-limited Loki storage";
-      after = [ "zfs-import.target" ];
-      unitConfig.RequiresMountsFor = [ "/var" ];
-      path = [
-        config.boot.zfs.package
-        pkgs.coreutils
-        pkgs.util-linux
-      ];
-      serviceConfig.Type = "oneshot";
-      script = ''
-        if ! zfs list -H -o name ${dataset} >/dev/null 2>&1; then
-          zfs create -o mountpoint=${dataDir} -o quota=1G ${dataset}
-        fi
-        zfs set quota=1G ${dataset}
-        if ! findmnt --noheadings --mountpoint ${dataDir} --source ${dataset} >/dev/null; then
-          zfs mount ${dataset}
-        fi
-        findmnt --noheadings --mountpoint ${dataDir} --source ${dataset} >/dev/null
-        chown loki:loki ${dataDir}
-        chmod 0700 ${dataDir}
-      '';
-    };
-
-    systemd.services.loki = {
-      requires = [ "mothership-loki-storage.service" ];
-      after = [ "mothership-loki-storage.service" ];
-      serviceConfig.UMask = "0077";
-    };
-    users.users.loki.createHome = lib.mkForce false;
+    # The live host uses ext4 (hosts/mothership/default.nix has useDisko =
+    # false), so Loki uses the home directory created by the upstream NixOS
+    # module. Retention and a low ingestion ceiling bound growth without
+    # assuming a ZFS pool.
+    systemd.services.loki.serviceConfig.UMask = "0077";
 
     services.alloy = {
       enable = true;

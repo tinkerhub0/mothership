@@ -38,8 +38,9 @@ and leaves stored data on disk.
 
 All listeners bind on `127.0.0.1` only. No firewall ports, public names or mesh
 routes are added. Grafana grants anonymous **Viewer** access on loopback:
-anyone who can reach the host's loopback can read the measurements and retained service events. There is no admin
-password, login form or signup; dashboard changes belong in git.
+anyone who can reach the host's loopback can read the measurements and retained
+service events. There is no admin password, login form or signup; dashboard
+changes belong in git.
 Grafana needs a signing key, but no key value is in git or the Nix store. A
 one-shot service generates it at first boot in
 `/var/lib/mothership/grafana/secret_key`, owned by the `grafana` user; keep
@@ -90,10 +91,11 @@ credentials. Use the host journal over SSH for deeper diagnosis.
 Configured on 2026-12-01: Alloy reads at most one hour back when starting.
 Loki keeps events for 72 hours. Its compactor removes expired index
 entries and queues log chunks for deletion after a two-hour delay.
-Loki limits write throughput and stores its data in `/var/lib/loki` on
-the `tank/monitoring-loki` ZFS dataset, with a 1 GiB quota. A full quota
-can interrupt writes and compaction. Check quota use and Loki errors
-if events stop arriving.
+Loki stores its data in `/var/lib/loki` on the host's active ext4 filesystem.
+Its write limit accepts at most about 260 MB of log payload per 72-hour
+retention window (calculated 2026-12-01), plus index and compaction overhead.
+The actual allowlisted lifecycle events are much smaller. Check filesystem use
+and Loki errors if events stop arriving.
 
 ## Check a deploy
 
@@ -108,8 +110,8 @@ journalctl -u cadvisor -u prometheus -u grafana -n 100
 curl -fsS http://127.0.0.1:3100/ready
 curl -fsSG http://127.0.0.1:3100/loki/api/v1/query_range \
   --data-urlencode 'query={job="mothership-host"}'
-journalctl -u loki -u alloy -u mothership-loki-storage -n 100
-zfs list -o name,used,quota tank/monitoring-loki
+journalctl -u loki -u alloy -n 100
+du -sh /var/lib/loki
 ss -lnt | grep -E ':(3100|9096|12345)[[:space:]]'
 ```
 
@@ -123,8 +125,8 @@ and read the cAdvisor logs. Do not remove `--docker_only=false` to hide the
 problem.
 
 Prometheus keeps data in `/var/lib/prometheus2`, Grafana in
-`/var/lib/grafana`. Monitoring data survives service restarts; there is no
-metrics backup in this change.
+`/var/lib/grafana`, and Loki in `/var/lib/loki`. Monitoring data survives
+service restarts; there is no metrics or log backup in this change.
 
 ## Change a dashboard
 
