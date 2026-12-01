@@ -1,16 +1,16 @@
-{
-  config,
-  lib,
-  pkgs,
-  ...
-}:
+# Private host and microVM monitoring. Everything listens on 127.0.0.1:
+# reach Grafana over SSH, never through a public or mesh port.
+# cAdvisor uses --docker_only=false so raw systemd cgroups are collected;
+# each microVM and its virtiofsd helper has its own cgroup and shows up here.
+{ config, lib, pkgs, ... }:
 let
-  cfg = config.mothership.monitoring;
+  # Kept in /var/lib, generated at first boot, never in git or the Nix store.
+  secretKeyFile = "/var/lib/mothership/grafana/secret_key";
 in
 {
   options.mothership.monitoring.enable = lib.mkEnableOption "private host and microVM monitoring";
 
-  config = lib.mkIf cfg.enable {
+  config = lib.mkIf config.mothership.monitoring.enable {
     services.prometheus = {
       enable = true;
       listenAddress = "127.0.0.1";
@@ -22,6 +22,7 @@ in
         listenAddress = "127.0.0.1";
         port = 9100;
         openFirewall = false;
+        # unit state is the cheapest early warning that a VM service died.
         enabledCollectors = [
           "systemd"
           "processes"
@@ -30,11 +31,21 @@ in
       scrapeConfigs = [
         {
           job_name = "node";
-          static_configs = [ { targets = [ "127.0.0.1:9100" ]; } ];
+          static_configs = [
+            {
+              targets = [ "127.0.0.1:9100" ];
+              labels.instance = "mothership";
+            }
+          ];
         }
         {
           job_name = "cadvisor";
-          static_configs = [ { targets = [ "127.0.0.1:8081" ]; } ];
+          static_configs = [
+            {
+              targets = [ "127.0.0.1:8081" ];
+              labels.instance = "mothership";
+            }
+          ];
         }
       ];
     };
@@ -43,18 +54,35 @@ in
       enable = true;
       listenAddress = "127.0.0.1";
       port = 8081;
-      # Raw systemd cgroups include microvm@ and microvm-virtiofsd@ units.
       extraOptions = [ "--docker_only=false" ];
     };
 
-    # Runs as grafana, before startup, and preserves the key across rebuilds.
-    systemd.services.grafana.preStart = lib.mkBefore ''
-      if [ ! -s /var/lib/grafana/secret-key ]; then
-        umask 077
-        ${pkgs.openssl}/bin/openssl rand -hex 32 > /var/lib/grafana/secret-key.tmp
-        mv /var/lib/grafana/secret-key.tmp /var/lib/grafana/secret-key
-      fi
-    '';
+    # Grafana 26.05 requires a signing key but has no default. Generate it on
+    # the box once; a state directory survives rebuilds, so saved settings
+    # keep working. The file provider reads it at runtime, so no key enters
+    # the Nix store.
+    systemd.services.mothership-grafana-secret = {
+      description = "Generate Grafana signing key on first boot";
+      before = [ "grafana.service" ];
+      serviceConfig = {
+        Type = "oneshot";
+        User = "grafana";
+        Group = "grafana";
+        StateDirectory = "mothership/grafana";
+        StateDirectoryMode = "0750";
+        UMask = "0077";
+      };
+      script = ''
+        if [ ! -s ${secretKeyFile} ]; then
+          ${lib.getExe pkgs.openssl} rand -hex 32 > ${secretKeyFile}
+        fi
+      '';
+    };
+
+    systemd.services.grafana = {
+      requires = [ "mothership-grafana-secret.service" ];
+      after = [ "mothership-grafana-secret.service" ];
+    };
 
     services.grafana = {
       enable = true;
@@ -64,10 +92,11 @@ in
           http_port = 3000;
           domain = "localhost";
         };
-        # SSH authenticates operators. No default admin account or password.
+        # SSH authenticates operators. No admin password or login form:
+        # anyone who can reach loopback can read the dashboards.
         security = {
           disable_initial_admin_creation = true;
-          secret_key = "$__file{/var/lib/grafana/secret-key}";
+          secret_key = "$__file{${secretKeyFile}}";
         };
         "auth.anonymous" = {
           enabled = true;
