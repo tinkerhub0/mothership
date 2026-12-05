@@ -22,6 +22,7 @@ let
   keys = memberKeys ++ [ bastionPub ];
 
   enabled = member.enabled or true;
+  storage = member.storage or "persistent";
   github = member.github or null;
   emptyKeys = memberKeys == [ ] || memberKeys == null;
 
@@ -58,6 +59,7 @@ in
 {
   inherit
     enabled
+    storage
     tierName
     tier
     keys
@@ -71,191 +73,212 @@ in
 
   assertions = [
     {
+      assertion = builtins.elem storage [
+        "persistent"
+        "legacy"
+      ];
+      message = "user-vms/${memberName}: storage must be persistent or legacy";
+    }
+    {
       assertion = !enabled || !emptyKeys;
       message = "user-vms/${memberName}: enabled member needs non-empty keys";
     }
   ];
 
   guest =
-    {
-      pkgs,
-      lib,
-      ...
-    }:
-    {
-      programs.nix-ld.enable = member.nixLd or false;
-
-      microvm = {
-        hypervisor = "cloud-hypervisor";
-        vcpu = tier.vcpu;
-        mem = tier.mem;
-        vsock.cid =
-          let
-            h = builtins.hashString "sha256" memberName;
-            n = lib.fromHexString (builtins.substring 0 4 h);
-          in
-          3 + (lib.mod n 10000);
-
-        # host /nix/store is virtiofs RO — without overlay, nix shell/install fails
-        # (Read-only file system on /nix/store/*.lock)
-        writableStoreOverlay = "/nix/.rw-store";
-        volumes = [
-          {
-            image = "nix-store-overlay.img";
-            mountPoint = "/nix/.rw-store";
-            # MiB; members install tools here (nix shell / profile)
-            size =
-              if tierName == "god" then
-                65536
-              else if tierName == "large" then
-                32768
-              else if tierName == "medium" then
-                16384
-              else
-                8192;
-          }
-        ];
-
-        shares = [
-          {
-            proto = "virtiofs";
-            tag = "ro-store";
-            source = "/nix/store";
-            mountPoint = "/nix/.ro-store";
-          }
-          {
-            proto = "virtiofs";
-            tag = "persist";
-            source = "/var/lib/mothership/users/${memberName}";
-            mountPoint = "/persist";
-          }
-        ];
-
-        interfaces = [
-          {
-            type = "tap";
-            id = tapId;
-            inherit mac;
-          }
-        ];
-      };
-
-      networking.hostName = memberName;
-      networking.useNetworkd = true;
-      systemd.network.enable = true;
-
-      # members can: nix shell nixpkgs#neofetch / nix profile install …
-      # microvm guests often mask nix-daemon → non-root hits big-lock Permission denied
-      nix.enable = true;
-      nix.channel.enable = true;
-      systemd.services.nix-daemon.enable = lib.mkForce true;
-      systemd.sockets.nix-daemon.enable = lib.mkForce true;
-      nix.settings = {
-        experimental-features = [
-          "nix-command"
-          "flakes"
-        ];
-        trusted-users = [
-          "root"
-          "@wheel"
+    if storage == "persistent" then
+      import ./mkPersistentMember.nix {
+        inherit
           memberName
-        ];
-        allowed-users = [ "*" ];
-      };
-      # DHCP from host br-members
-      systemd.network.networks."10-eth" = {
-        matchConfig.MACAddress = mac;
-        networkConfig = {
-          DHCP = "yes";
-          IPv6AcceptRA = false;
+          member
+          tier
+          keys
+          mac
+          tapId
+          publishPorts
+          serverUrl
+          ;
+      }
+    else
+      {
+        pkgs,
+        lib,
+        ...
+      }:
+      {
+        programs.nix-ld.enable = member.nixLd or false;
+
+        microvm = {
+          hypervisor = "cloud-hypervisor";
+          vcpu = tier.vcpu;
+          mem = tier.mem;
+          vsock.cid =
+            let
+              h = builtins.hashString "sha256" memberName;
+              n = lib.fromHexString (builtins.substring 0 4 h);
+            in
+            3 + (lib.mod n 10000);
+
+          # host /nix/store is virtiofs RO — without overlay, nix shell/install fails
+          # (Read-only file system on /nix/store/*.lock)
+          writableStoreOverlay = "/nix/.rw-store";
+          volumes = [
+            {
+              image = "nix-store-overlay.img";
+              mountPoint = "/nix/.rw-store";
+              # MiB; members install tools here (nix shell / profile)
+              size =
+                if tierName == "god" then
+                  65536
+                else if tierName == "large" then
+                  32768
+                else if tierName == "medium" then
+                  16384
+                else
+                  8192;
+            }
+          ];
+
+          shares = [
+            {
+              proto = "virtiofs";
+              tag = "ro-store";
+              source = "/nix/store";
+              mountPoint = "/nix/.ro-store";
+            }
+            {
+              proto = "virtiofs";
+              tag = "persist";
+              source = "/var/lib/mothership/users/${memberName}";
+              mountPoint = "/persist";
+            }
+          ];
+
+          interfaces = [
+            {
+              type = "tap";
+              id = tapId;
+              inherit mac;
+            }
+          ];
         };
-        dhcpV4Config.RouteMetric = 100;
-      };
 
-      networking.firewall.allowedTCPPorts = [
-        22
-      ]
-      ++ publishPorts;
-      networking.firewall.allowedUDPPorts = [ 41641 ];
+        networking.hostName = memberName;
+        networking.useNetworkd = true;
+        systemd.network.enable = true;
 
-      services.openssh = {
-        enable = true;
-        settings = {
-          PasswordAuthentication = false;
-          KbdInteractiveAuthentication = false;
-          PermitRootLogin = "prohibit-password";
+        # members can: nix shell nixpkgs#neofetch / nix profile install …
+        # microvm guests often mask nix-daemon → non-root hits big-lock Permission denied
+        nix.enable = true;
+        nix.channel.enable = true;
+        systemd.services.nix-daemon.enable = lib.mkForce true;
+        systemd.sockets.nix-daemon.enable = lib.mkForce true;
+        nix.settings = {
+          experimental-features = [
+            "nix-command"
+            "flakes"
+          ];
+          trusted-users = [
+            "root"
+            "@wheel"
+            memberName
+          ];
+          allowed-users = [ "*" ];
         };
-      };
+        # DHCP from host br-members
+        systemd.network.networks."10-eth" = {
+          matchConfig.MACAddress = mac;
+          networkConfig = {
+            DHCP = "yes";
+            IPv6AcceptRA = false;
+          };
+          dhcpV4Config.RouteMetric = 100;
+        };
 
-      # member account = hostname → ssh alvin@alvin
-      users.users.${memberName} = {
-        isNormalUser = true;
-        linger = member.linger or false;
-        extraGroups = [ "wheel" ];
-        openssh.authorizedKeys.keys = keys;
-      };
-      users.users.root.openssh.authorizedKeys.keys = keys;
-      security.sudo.wheelNeedsPassword = false;
+        networking.firewall.allowedTCPPorts = [
+          22
+        ]
+        ++ publishPorts;
+        networking.firewall.allowedUDPPorts = [ 41641 ];
 
-      # mesh join: preauth from host at /persist/tailscale.authkey
-      # state on /persist so reboot keeps the same node (no alvin → alvin-1)
-      services.tailscale = {
-        enable = true;
-        openFirewall = true;
-        authKeyFile = "/persist/tailscale.authkey";
-        extraUpFlags = [
-          "--login-server=${serverUrl}"
-          "--hostname=${memberName}"
-          "--accept-dns=true"
+        services.openssh = {
+          enable = true;
+          settings = {
+            PasswordAuthentication = false;
+            KbdInteractiveAuthentication = false;
+            PermitRootLogin = "prohibit-password";
+          };
+        };
+
+        # member account = hostname → ssh alvin@alvin
+        users.users.${memberName} = {
+          isNormalUser = true;
+          linger = member.linger or false;
+          extraGroups = [ "wheel" ];
+          openssh.authorizedKeys.keys = keys;
+        };
+        users.users.root.openssh.authorizedKeys.keys = keys;
+        security.sudo.wheelNeedsPassword = false;
+
+        # mesh join: preauth from host at /persist/tailscale.authkey
+        # state on /persist so reboot keeps the same node (no alvin → alvin-1)
+        services.tailscale = {
+          enable = true;
+          openFirewall = true;
+          authKeyFile = "/persist/tailscale.authkey";
+          extraUpFlags = [
+            "--login-server=${serverUrl}"
+            "--hostname=${memberName}"
+            "--accept-dns=true"
+          ];
+        };
+
+        systemd.tmpfiles.rules = [
+          "d /persist/home 0755 ${memberName} users -"
+          "d /persist/tailscale 0700 root root -"
+          "L+ /home/${memberName} - - - - /persist/home"
+          # multi-user nix (else: creating directory /nix/var/nix/temproots: Permission denied)
+          "d /nix/var/nix/temproots 1777 root root -"
+          "d /nix/var/nix/profiles/per-user/${memberName} 0755 ${memberName} users -"
+          "d /nix/var/nix/gcroots/per-user/${memberName} 0755 ${memberName} users -"
         ];
-      };
 
-      systemd.tmpfiles.rules = [
-        "d /persist/home 0755 ${memberName} users -"
-        "d /persist/tailscale 0700 root root -"
-        "L+ /home/${memberName} - - - - /persist/home"
-        # multi-user nix (else: creating directory /nix/var/nix/temproots: Permission denied)
-        "d /nix/var/nix/temproots 1777 root root -"
-        "d /nix/var/nix/profiles/per-user/${memberName} 0755 ${memberName} users -"
-        "d /nix/var/nix/gcroots/per-user/${memberName} 0755 ${memberName} users -"
-      ];
+        # bind-mount persistent tailscale state (must exist before tailscaled)
+        fileSystems."/var/lib/tailscale" = {
+          device = "/persist/tailscale";
+          fsType = "none";
+          options = [
+            "bind"
+            "X-mount.mkdir"
+          ];
+        };
 
-      # bind-mount persistent tailscale state (must exist before tailscaled)
-      fileSystems."/var/lib/tailscale" = {
-        device = "/persist/tailscale";
-        fsType = "none";
-        options = [
-          "bind"
-          "X-mount.mkdir"
+        systemd.services.tailscaled = {
+          after = [
+            "persist.mount"
+            "var-lib-tailscale.mount"
+          ];
+          requires = [ "var-lib-tailscale.mount" ];
+        };
+
+        systemd.services.tailscaled-autoconnect = {
+          after = [
+            "network-online.target"
+            "persist.mount"
+            "tailscaled.service"
+          ];
+          wants = [ "network-online.target" ];
+          unitConfig.ConditionPathExists = "/persist/tailscale.authkey";
+        };
+
+        environment.systemPackages = with pkgs; [
+          curl
+          git
+          htop
+          vim
+          python3 # python3 -m http.server for publish demos
         ];
+
+        system.stateVersion = "25.05";
       };
-
-      systemd.services.tailscaled = {
-        after = [
-          "persist.mount"
-          "var-lib-tailscale.mount"
-        ];
-        requires = [ "var-lib-tailscale.mount" ];
-      };
-
-      systemd.services.tailscaled-autoconnect = {
-        after = [
-          "network-online.target"
-          "persist.mount"
-          "tailscaled.service"
-        ];
-        wants = [ "network-online.target" ];
-        unitConfig.ConditionPathExists = "/persist/tailscale.authkey";
-      };
-
-      environment.systemPackages = with pkgs; [
-        curl
-        git
-        htop
-        vim
-        python3 # python3 -m http.server for publish demos
-      ];
-
-      system.stateVersion = "25.05";
-    };
 }

@@ -40,14 +40,14 @@ down, and finding out why is the lesson.
 Breakable because rebuildable
 -----------------------------
 
-Nothing on the server is precious. The disk array is running degraded and
-we've left it that way. A member can wreck their VM, and an operator can
-wreck the host.
+A member can wreck their VM, and an operator can wreck the host. Git can
+rebuild the infrastructure and create a starter VM. Members' changes live
+on their own persistent disks; recovering those changes needs a disk backup.
+The disk array is running degraded, so that distinction matters.
 
-That's fine, because git can put it all back. So we don't keep score with
-uptime. The score is how many minutes it takes to go from wiped to working,
-using only git. We measure that, publish it, and try to make it smaller.
-See docs/drills.md.
+We measure how many minutes it takes to rebuild the infrastructure and
+restore the member disks, publish it, and try to make it smaller.
+See docs/drills.md and docs/persistence.md.
 
 
 Why the docs came back
