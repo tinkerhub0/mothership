@@ -1,9 +1,9 @@
 # member: angelo — provisioned only after merge to main
 {
-  github = "angelo";
+  github = "vertigotalks7";
   tier = "small";
   enabled = true;
   keys = [
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILrcOEjnNtBYKMR15zww4J79Rv/5Lw+xVvnbMp4J5oUw"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFsin8sey4TNOLTaHs8neWBrJxCU0nOnzhP3NOZfMckR"
   ];
 }
