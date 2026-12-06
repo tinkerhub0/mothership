@@ -4,6 +4,6 @@
   tier = "small";
   enabled = true;
   keys = [
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFsin8sey4TNOLTaHs8neWBrJxCU0nOnzhP3NOZfMckR"
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICcY4BHgKwC5+996Jde7CTXN0y0ILrZCYoCf7v6yDahK angelo-community"
   ];
 }
