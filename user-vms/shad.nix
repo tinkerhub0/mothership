@@ -1,4 +1,3 @@
-
 {
   github = "shad-ct";
   tier = "small";
