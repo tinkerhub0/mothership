@@ -65,9 +65,11 @@ months. CI catches it now.
 
 | Tier | CPUs | RAM | Disk |
 |---|---|---|---|
-| `small` | 1 | 1 GB | 10 GB |
-| `medium` | 2 | 2 GB | 20 GB |
-| `large` | 4 | 4 GB | 40 GB |
+| `small` | 1 | 1 GB | 16 GiB |
+| `medium` | 2 | 2 GB | 32 GiB |
+| `large` | 4 | 4 GB | 64 GiB |
+
+Disk capacities configured on 2026-11-24 include the operating system.
 
 Start with `small`. When you need more, open a PR that changes your tier and
 says why.
@@ -86,52 +88,28 @@ publish = [
 The HTTPS certificate is handled for you. Your app just serves plain HTTP.
 How the request travels: [network.md](network.md#public-https).
 
-For an app managed by `systemctl --user`, add `linger = true;` to your
-member file. This starts your user services at boot and keeps them running
-after you log out. Store unit files in `~/.config/systemd/user/`, which
-persists across VM restarts, then enable them with `systemctl --user enable
---now <service>`. Keep app data in your home directory too; the guest's
-root filesystem is temporary. Omnibox enables this setting for T3 Code
-and its dedicated Tailscale service.
+Your VM has its own bootable disk. Configuration, installed packages, home
+files and application data survive restarts and host deployments. Edit
+`/etc/nixos/configuration.nix` and run `sudo nixos-rebuild switch --flake
+/etc/nixos#you` to change your operating system. See [Your VM's disk](persistence.md).
+
+For an app managed by `systemctl --user`, set `users.users.you.linger = true;`
+in your guest's NixOS configuration and rebuild it. This starts your user
+services at boot and keeps them running after you log out. Store unit files
+in `~/.config/systemd/user/`, then enable them with `systemctl --user enable
+--now <service>`.
 
 If your app ships a prebuilt Linux binary that expects the standard Linux
-loader, set `nixLd = true;` in your member file. This enables NixOS's
-`nix-ld` loader for your VM. Omnibox uses it so the T3 Code updater can
-start the binaries it downloads.
+loader, set `programs.nix-ld.enable = true;` in your guest configuration
+and rebuild it. The `nixLd` and `linger` fields in a member file configure
+the initial disk only. Once it exists, the member owns its configuration.
 
-## Omnibox's Nix packages
+## Existing machines
 
-Omnibox keeps its Nix database and system-managed profile links on a
-persistent disk. This keeps packages installed with `nix profile`
-registered across reboots. The configuration is in
-[`modules/guests/omnibox-nix-state.nix`](../modules/guests/omnibox-nix-state.nix).
-
-Before deploying this change to Omnibox for the first time, save the
-current registrations and profile links from inside the guest. Run this
-after any final package updates and while Nix still recognizes the
-installed packages:
-
-```bash
-sudo bash -eu <<'EOF'
-umask 077
-stage=/nix/.rw-store/nix-state-import
-install -d -m 0700 "$stage" "$stage/links"
-cd /nix/var/nix
-for path in gcroots/auto gcroots/per-user profiles/per-user; do
-  if [ -d "$path" ]; then
-    cp -a --parents "$path" "$stage/links"
-  fi
-done
-nix-store --dump-db > "$stage/registration.new"
-mv "$stage/registration.new" "$stage/registration"
-EOF
-```
-
-The first boot imports the saved state and renames the export to
-`registration.imported`. The backup stays private and the Nix daemon
-remains accessible to the guest user. After deployment, run `nix profile list` and
-`nix path-info` on the store paths it shows. If Nix already forgot an
-installed package before the export, restore that package first.
+An existing machine needs a one-time export before it can restart on the
+new disk layout. This preserves its temporary files and package
+registrations. Operators follow [the migration procedure](persistence.md#moving-an-existing-vm).
+Omnibox's separate Nix-state disk is included in that export.
 
 ## Leaving
 

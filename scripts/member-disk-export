@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Run inside the OLD guest as a transient service outside system.slice.
+# Keeps an export on /persist; no user contents are printed or sent to Git.
+set -euo pipefail
+umask 077
+
+stage=/persist/.disk-migration
+[[ "$(findmnt -no FSTYPE /)" == tmpfs ]]
+[[ "$(findmnt -no FSTYPE -T /persist)" == virtiofs ]]
+install -d -m 0700 "$stage"
+[[ ! -e "$stage/ready" ]] || { echo 'An export already exists; inspect it first' >&2; exit 1; }
+exec > "$stage/export.log" 2>&1
+
+resume() {
+  trap - ERR TERM INT
+  rm -f "$stage/ready"
+  systemctl start default.target --no-block
+  if [[ -s "$stage/active-units" ]]; then
+    xargs -r systemctl start --no-block < "$stage/active-units"
+  fi
+}
+trap resume ERR TERM INT
+
+# Stop applications and activation sources, while keeping the guest's core
+# systemd services alive. system.slice itself refuses a manual stop.
+systemctl list-units --type=service,socket,timer,path --state=active \
+  --plain --no-legend | awk '{print $1}' \
+  | while IFS= read -r unit; do
+    case "$unit" in
+      systemd-*|dbus*|mothership-disk-export.service|user@*) continue ;;
+    esac
+    printf '%s\n' "$unit"
+  done > "$stage/active-units"
+systemctl stop user.slice
+xargs -r systemctl stop < "$stage/active-units"
+printf '%s\n' exporting > "$stage/status"
+NIX_REMOTE=local nix-store --dump-db > "$stage/registration"
+NIX_REMOTE=local nix path-info --all > "$stage/registered-store-paths"
+cp "$stage/registered-store-paths" "$stage/store-paths"
+
+# Retain writable store files even if an earlier reboot forgot their Nix
+# registration. The archive records the merged contents seen by the member.
+if [[ -d /nix/.rw-store/store ]]; then
+  find /nix/.rw-store/store -mindepth 1 -maxdepth 1 -printf '/nix/store/%f\n' \
+    >> "$stage/store-paths"
+fi
+sort -u "$stage/store-paths" | while IFS= read -r path; do
+  if [[ -e "$path" || -L "$path" ]]; then printf '%s\n' "${path#/}"; fi
+done > "$stage/store-paths-relative"
+tar --create --file="$stage/store.tar" --directory=/ --numeric-owner \
+  --verbatim-files-from --files-from="$stage/store-paths-relative"
+tar --create --file="$stage/nix-state.tar" --directory=/nix/var/nix --numeric-owner \
+  --exclude=./db --exclude='./profiles/system*' --exclude=./daemon-socket .
+tar --create --file="$stage/root.tar" --directory=/ --one-file-system \
+  --numeric-owner --acls --xattrs \
+  --exclude=./dev --exclude=./proc --exclude=./sys --exclude=./run \
+  --exclude=./nix --exclude=./persist --exclude=./boot .
+tar --create --file="$stage/home.tar" --directory=/persist/home --numeric-owner --acls --xattrs .
+if [[ -d /persist/tailscale ]]; then
+  tar --create --file="$stage/tailscale.tar" --directory=/persist/tailscale --numeric-owner .
+fi
+(
+  cd "$stage"
+  sha256sum root.tar store.tar nix-state.tar home.tar registration registered-store-paths \
+    $(if [[ -f tailscale.tar ]]; then printf '%s' tailscale.tar; fi) > SHA256SUMS
+)
+printf '%s\n' prepare > "$stage/mode"
+cp /proc/sys/kernel/random/boot_id "$stage/source-boot-id"
+printf '%s\n' ready > "$stage/ready"
+sync
+
+# The operator stops the old VM only after a separate import boot succeeds.
+# If the operator disconnects, bring the old services back and invalidate this
+# export, rather than leaving the member's machine indefinitely unavailable.
+deadline=$((SECONDS + 900))
+until [[ -e "$stage/resume" || "$SECONDS" -ge "$deadline" ]]; do sleep 1; done
+resume

@@ -7,6 +7,7 @@ order. Each page takes about five minutes.
 |---|---|---|
 | 1 | [Getting a machine](join.md) | sign up, SSH in, put a website online |
 | 2 | [Keeping your seat](seats.md) | what counts as using your VM, and what happens if you don't |
+| 2b | [Your VM's disk](persistence.md) | persistent files, your own OS configuration, and migration |
 | 3 | [Glossary](glossary.md) | VM, Nix, mesh, WireGuard and the rest, in plain words |
 | 4 | [How traffic reaches your VM](network.md) | every hop from the internet to your machine |
 | 5 | [The server](metal.md) | the hardware: CPUs, disks, power, boot |
