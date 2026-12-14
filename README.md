@@ -43,6 +43,7 @@ That's your machine. Install anything. Want a website? Add one line and it's liv
 ## What you get
 
 - **A real VM, not a shared account.** You get your own kernel and root, and your mess stays yours.
+- **Your own persistent disk.** Configuration, packages and application data survive restarts. Host deploys leave your OS generation alone. See [disk persistence](docs/persistence.md).
 - **SSH from anywhere.** `ssh you@you.tharavad.xyz` works from any network, with no VPN to install.
 - **Public HTTPS in one line.** Run a server on a port, list the port in your file, and you get a certificate automatically.
 - **Sizes to grow into.** `small` (1 CPU, 1 GB RAM) up to `large` (4 CPU, 4 GB RAM).

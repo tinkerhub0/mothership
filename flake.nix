@@ -204,5 +204,14 @@
       );
 
       formatter = forAllSystems (system: nixpkgs.legacyPackages.${system}.nixfmt);
+
+      packages.x86_64-linux.test-member-persistence = import ./tests/member-persistence.nix {
+        inherit nixpkgs microvm;
+        system = "x86_64-linux";
+      };
+      packages.x86_64-linux.test-member-migration = import ./tests/member-migration.nix {
+        inherit nixpkgs microvm;
+        system = "x86_64-linux";
+      };
     };
 }

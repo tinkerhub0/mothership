@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Runs inside a new disk guest during activation, before normal services.
+# The old VM exports into its existing /persist share. Never run on the host.
+set -euo pipefail
+
+name="${1:?member name required}"
+stage=/persist/.disk-migration
+state=/var/lib/mothership-disk
+[[ ! -e "$state/imported" && -f "$stage/ready" ]] || exit 0
+umask 077
+exec >> "$stage/import.log" 2>&1
+
+fail() {
+  trap - ERR
+  echo 'Disk import failed; the original export is retained' >&2
+  printf '%s\n' failed > "$stage/import-failed"
+  sync
+  poweroff -f
+  exit 1
+}
+trap fail ERR
+
+[[ "$(findmnt -no FSTYPE /)" == ext4 ]]
+(cd "$stage" && sha256sum --check --status SHA256SUMS)
+install -d -m 0700 "$state"
+cp -a /etc/nixos "$state/bootstrap-nixos"
+
+# The wrapper gives this process a private mount namespace. Ordinary NixOS
+# protects the store with a read-only bind mount before activation; make only
+# this importer's view writable, leaving the guest's normal view protected.
+mount --bind /nix/store /nix/store
+mount -o remount,bind,rw,nosuid,nodev /nix/store
+
+# The root archive excludes mounted filesystems and all of /nix.
+# The new image's bootloader and system profile must stay bootable; user
+# profiles, their registrations and every exported package are imported below.
+# NixOS marks its empty system directory immutable; keep the new image's
+# instance rather than trying to replace that directory's metadata.
+tar --extract --file="$stage/root.tar" --directory=/ --numeric-owner --acls --xattrs \
+  --exclude=./var/empty
+tar --extract --file="$stage/store.tar" --directory=/ --numeric-owner
+tar --extract --file="$stage/nix-state.tar" --directory=/nix/var/nix --numeric-owner
+NIX_REMOTE=local nix-store --load-db < "$stage/registration"
+NIX_REMOTE=local xargs -r nix-store --check-validity < "$stage/registered-store-paths"
+
+if [[ -L "/home/$name" ]]; then
+  [[ "$(readlink "/home/$name")" == /persist/home ]]
+  rm "/home/$name"
+fi
+install -d "/home/$name"
+tar --extract --file="$stage/home.tar" --directory="/home/$name" --numeric-owner --acls --xattrs
+if [[ -f "$stage/tailscale.tar" ]]; then
+  install -d -m 0700 /var/lib/tailscale
+  tar --extract --file="$stage/tailscale.tar" --directory=/var/lib/tailscale --numeric-owner
+fi
+
+# Preserve the previous hardware description while making the new disk
+# configuration available for the member's next nixos-rebuild.
+if [[ -f /etc/nixos/hardware-configuration.nix ]]; then
+  cp -a /etc/nixos/hardware-configuration.nix "$state/previous-hardware-configuration.nix"
+fi
+cp --remove-destination "$state/bootstrap-nixos/hardware-configuration.nix" /etc/nixos/hardware-configuration.nix
+cp --remove-destination "$state/bootstrap-nixos/hardware-configuration.nix" /etc/nixos/mothership-hardware.nix
+
+cp "$stage/SHA256SUMS" "$state/imported"
+printf '%s\n' prepared > "$stage/import-result"
+sync
+
+# The operator first validates this import using an isolated boot while the
+# original VM still exists. Do not start apps or join its Tailscale identity.
+if [[ "$(cat "$stage/mode")" == prepare ]]; then
+  poweroff -f
+fi

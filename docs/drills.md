@@ -1,8 +1,10 @@
 # Drills
 
-Nothing on mothership is precious, so we break it on purpose. **The score
-is how long it takes to go from wiped to working, using only git.** Each
-drill gets measured and published, and the number should keep shrinking.
+> **Source of truth:** flake.nix · hosts/mothership/default.nix · lib/mkDiskRunner.nix
+
+We practise rebuilding infrastructure from Git and restoring member disks
+from backups. Git creates a starter VM; it cannot recover a member's files
+or OS changes. Each drill gets measured and published.
 
 ## Scoreboard
 
@@ -39,10 +41,10 @@ Pick one up and open an issue to claim it.
    inventory scan and the memory test. Goal: POST under 3 minutes.
 2. **Lower power.** Try the BIOS "Performance Per Watt (OS)" profile and
    `powertop`. Goal: get idle closer to the ~45 W benchmark.
-3. **The big one.** Set the RAID card to pass-through (HBA) mode, reinstall
-   with ZFS (`useDisko = true`, `nixos-anywhere`), and let every member VM
-   come back from `user-vms/`. Time it from power-off to the last working
-   `ssh`.
+3. **The big one.** First make and verify off-machine member disk backups.
+   Practise restoring them on separate storage before planning any host
+   reinstall or storage change. Time infrastructure recovery and member
+   data recovery separately, through the last working `ssh`.
 4. **Retire the edge.** Move to an Airtel static IP and run the front door
    on mothership. Measure the downtime.
 5. **Netboot.** Any spare PC boots NixOS over the network from mothership

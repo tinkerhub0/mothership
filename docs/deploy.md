@@ -16,8 +16,11 @@
 5. If anything the edge cares about changed, git-sync nudges the edge to update too
 ```
 
-Nobody runs `nixos-rebuild` by hand on the server. If you feel you need to,
-something is missing from git. Add it there instead.
+The host is rebuilt from git. Members manage the OS inside their own
+disk-backed VMs with `nixos-rebuild`. A host deployment creates a new
+member's starter disk once; it never overwrites an existing disk or
+selects a different guest OS generation. Running disk VMs are left alone.
+See [Your VM's disk](persistence.md) for the one-time migration of old VMs.
 
 ## When a deploy fails
 

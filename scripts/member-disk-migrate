@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Migrate one existing member VM to its own bootable disk.
+
+Run on an operator laptop after deploying the disk-capable host definition.
+The default is a read-only plan. --apply briefly stops the member's services,
+exports their state, validates the import in an isolated boot, and switches
+the VM. No files or disk images are downloaded to the laptop.
+"""
+import argparse
+import hashlib
+import json
+import pathlib
+import re
+import shlex
+import subprocess
+import time
+
+SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15",
+       "-o", "StrictHostKeyChecking=yes"]
+
+
+def host(script, timeout=60):
+    result = subprocess.run(
+        SSH + ["mothership@tharavad.xyz", "sudo -n bash -se"],
+        input=script, text=True, capture_output=True, timeout=timeout,
+    )
+    if result.returncode:
+        raise RuntimeError(result.stderr.strip() or result.stdout.strip())
+    return result.stdout.strip()
+
+
+def guest(address, script, timeout=60, allow_disconnect=False):
+    key = "/var/lib/mothership/bastion/id_ed25519"
+    proxy = shlex.join(["ssh", "-i", key, "-o", "BatchMode=yes",
+                        "-o", "StrictHostKeyChecking=accept-new", "-W", "%h:%p",
+                        "root@10.99.0.2"])
+    command = shlex.join([
+        "ssh", "-T", "-i", key, "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
+        "-o", "StrictHostKeyChecking=accept-new", "-o", "ProxyCommand=" + proxy,
+        "root@" + address, "bash -se",
+    ])
+    result = subprocess.run(SSH + ["edge@tharavad.xyz", command],
+                            input=script, text=True, capture_output=True, timeout=timeout)
+    if result.returncode and not (allow_disconnect and result.returncode == 255):
+        raise RuntimeError(result.stderr.strip() or result.stdout.strip())
+    return result.stdout.strip()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("name")
+    parser.add_argument("--apply", action="store_true")
+    args = parser.parse_args()
+    name = args.name
+    if not re.fullmatch(r"[a-z][a-z0-9-]{1,15}", name):
+        parser.error("Invalid member name")
+    digest = hashlib.sha256(name.encode()).hexdigest()
+    address = "10.43.%d.%d" % (1 + int(digest[10:12], 16) % 254,
+                               1 + int(digest[12:14], 16) % 254)
+    vm = "/var/lib/microvms/" + name
+    stage = "/var/lib/mothership/users/" + name + "/.disk-migration"
+    work = "/var/lib/mothership/persistence-work/migrate-" + name
+    helper_unit = "mothership-disk-prepare-" + name
+    info = json.loads(host(f"""
+test -d {vm}
+test -f {vm}/current/storage.json
+cat {vm}/current/storage.json
+"""))
+    if info["backend"] != "qemu-disk":
+        raise RuntimeError("Deploy the disk-capable host definition first")
+    status = guest(address, "hostname; findmnt -no FSTYPE /; readlink /run/current-system; readlink /run/booted-system")
+    print(status, flush=True)
+    if status.splitlines()[1] == "ext4":
+        print(name + ": already running on a persistent disk")
+        return
+    if status.splitlines()[-1] != status.splitlines()[-2]:
+        raise RuntimeError("The member has switched their OS locally; preserve that configuration before migrating")
+    print(name + ": capture root, home, package store and Nix registrations; validate a separate import boot; then restart on disk", flush=True)
+    if not args.apply:
+        print("Plan only. Pass --apply to migrate this VM.")
+        return
+
+    # These guards run before touching the guest or stopping its services.
+    host(f"""
+test ! -e {vm}/machine.qcow2
+test ! -e {stage}
+test ! -e {work}
+mkdir -m 0700 {work}
+cp --reflink=auto --sparse=always {vm}/current/bootstrap-image {work}/machine.qcow2
+chmod 0600 {work}/machine.qcow2
+""", timeout=300)
+    exporter = pathlib.Path(__file__).with_name("member-disk-export").read_text()
+    launch = """umask 077
+install -d -m 0700 /persist/.disk-migration
+cat > /persist/.disk-migration/export.sh <<'MOTHERSHIP_EXPORT_SCRIPT'
+""" + exporter + """\nMOTHERSHIP_EXPORT_SCRIPT
+chmod 0700 /persist/.disk-migration/export.sh
+systemd-run --collect --unit=mothership-disk-export --slice=mothership-migration.slice \
+  --setenv=PATH=/run/current-system/sw/bin:/run/wrappers/bin \
+  /run/current-system/sw/bin/bash /persist/.disk-migration/export.sh
+"""
+    old_stopped = False
+    try:
+        guest(address, launch, allow_disconnect=True)
+        print(name + ": exporting the old VM; its services are quiesced", flush=True)
+        deadline = time.monotonic() + 780
+        while time.monotonic() < deadline:
+            ready = host(f"if test -f {stage}/ready; then echo ready; fi")
+            if ready == "ready":
+                break
+            time.sleep(3)
+        else:
+            raise RuntimeError("Timed out waiting for a complete export")
+        print(name + ": validating import in an isolated VM before stopping the original", flush=True)
+        host(f"""
+systemd-run --unit={helper_unit} --property=WorkingDirectory={work} --property=Type=notify --property=NotifyAccess=all \
+  {vm}/current/bin/virtiofsd-run
+cd {work}
+systemd-run --wait --collect --unit={helper_unit}-vm \
+  --property=WorkingDirectory={work} --property=RuntimeMaxSec=600 \
+  --property=TimeoutStopSec=20 --property=StandardOutput=append:{work}/import.log \
+  --property=StandardError=inherit {vm}/current/bin/qemu \
+  -machine q35,accel=kvm,memory-backend=mem -cpu host -m 1024 -smp 1 \
+  -object memory-backend-memfd,id=mem,size=1024M,share=on \
+  -nodefaults -no-user-config -display none -serial stdio \
+  -device VGA \
+  -device virtio-rng-pci \
+  -drive file=machine.qcow2,format=qcow2,if=virtio,cache=none \
+  -chardev socket,id=persist,path={name}-virtiofs-persist.sock \
+  -device vhost-user-fs-pci,chardev=persist,tag=persist
+test "$(cat {stage}/import-result)" = prepared
+test -f {stage}/ready
+test ! -f {stage}/import-failed
+systemctl stop {helper_unit}.service
+""", timeout=660)
+        print(name + ": import validated; switching the VM to its disk", flush=True)
+        host(f"""
+test -f {stage}/ready
+test ! -e {vm}/machine.qcow2
+systemctl stop microvm@{name}.service
+""", timeout=180)
+        old_stopped = True
+        host(f"""
+chown microvm:kvm {work}/machine.qcow2
+mv -T {work}/machine.qcow2 {vm}/machine.qcow2
+sync
+systemctl start microvm@{name}.service
+""", timeout=240)
+        deadline = time.monotonic() + 180
+        while time.monotonic() < deadline:
+            try:
+                result = guest(address, """
+test "$(findmnt -no FSTYPE /)" = ext4
+test -f /var/lib/mothership-disk/imported
+xargs -r nix-store --check-validity < /persist/.disk-migration/registered-store-paths
+printf 'verified\n'
+""", timeout=20)
+                if result.endswith("verified"):
+                    host(f"printf '%s\\n' verified > {stage}/status")
+                    print(name + ": VERIFIED — persistent root and all exported Nix registrations", flush=True)
+                    return
+            except (RuntimeError, subprocess.TimeoutExpired):
+                pass
+            time.sleep(3)
+        raise RuntimeError("The disk is retained, but the new VM did not pass verification")
+    except Exception:
+        if not old_stopped:
+            host(f"if test -d {stage}; then touch {stage}/resume; fi\nsystemctl stop {helper_unit}-vm.service {helper_unit}.service || true")
+        else:
+            print(name + ": original exports and store disks are retained; inspect " + work + "/import.log and the microvm unit before recovery", flush=True)
+        raise
+
+
+if __name__ == "__main__":
+    main()
